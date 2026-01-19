@@ -1,7 +1,7 @@
 # gripp_py - General Inverse Problem Platform (Python)
 
 [![Python](https://img.shields.io/badge/Python-3.8%2B-blue)](https://www.python.org/)
-[![License](https://img.shields.io/badge/License-MIT-green)](LICENSE)
+[[![License](https://img.shields.io/badge/license-%20%20GNU%20GPLv3%20-green?style=plastic)]
 
 Uma implementação em Python da plataforma **GRIPP** (General Inverse Problem Platform), originalmente desenvolvida em R por **Jader Lugon Junior** e **Antônio José Silva Neto**.
 Agora oferece uma interface gráfica e diferentes métodos para solução de problemas inversos.
@@ -25,6 +25,9 @@ O `gripp_py` é uma **plataforma genérica para resolver problemas inversos** qu
 - **Compatibilidade total** com modelos externos via arquivos ASCII
 - **Navegação não destrutiva** entre telas de configuração
 
+## License
+This project is open source. Please check with the authors for specific license terms.
+
 ## 📦 Instalação
 
 ```bash
@@ -33,4 +36,5 @@ git clone https://github.com/jaderlugon/gripp_py.git
 cd gripp_py
 
 # Instalar dependências
+
 pip install FreeSimpleGUI cma pyswarm scipy numpy
