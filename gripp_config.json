@@ -1,0 +1,18 @@
+{
+  "param_list": [
+    {"file": "input.txt", "name": "A", "init": 0.5, "min": 0.0, "max": 2.0},
+    {"file": "input.txt", "name": "B", "init": 1.0, "min": 0.0, "max": 5.0},
+    {"file": "input.txt", "name": "C", "init": 40.0, "min": 0.0, "max": 100.0}
+  ],
+  "main_values": {
+    "-COMMAND-": "python direct_model.py",
+    "-RESULT-": "result.dat",
+    "-TARGET-": "alvo.txt",
+    "-SIGMA-": "2.0",
+    "-PPDIF-": "1.0",
+    "-TRUE_PARMS-": "1.0,3.0,50.0",
+    "-SOLVER-": "CMA-ES",
+    "-SOLVER_CONFIG-": "{\"maxfevals\": 500}"
+  },
+  "n_params": 3
+}

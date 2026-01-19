@@ -1,0 +1,434 @@
+# gui.py
+import FreeSimpleGUI as sg
+import os
+import numpy as np
+import json
+
+from config import GRIPPConfig
+from read_write import change_parm
+from cost import cost
+from sensitivity import sensitivity
+from synthetic import synthetic
+from luus_jaakola import luus_jaakola
+
+sg.theme('LightBlue2')
+
+def about_window():
+    about_text = """
+GRIPP - General Inverse Problem Platform
+========================================
+
+Versão: 1.0 (Python)
+Baseado no pacote GRIPP original desenvolvido na linguagem R.
+
+Autores: Jader Lugon Junior,
+         Nikolas Gomes Silveira de Souza,
+         Antônio José Silva Neto
+
+Funcionalidades:
+- Resolução de problemas inversos com múltiplos solvers
+- Geração de dados sintéticos com ruído controlado
+- Cálculo da matriz de sensibilidade
+- Suporte a modelos diretos externos (qualquer linguagem)
+
+Solvers disponíveis:
+• L-BFGS-B, Dual Annealing, Levenberg-Marquardt
+• Luus-Jaakola, CMA-ES, Differential Evolution, PSO
+
+Como usar:
+1. Defina o número de parâmetros
+2. Configure cada parâmetro em sua janela dedicada
+3. Escolha o solver e execute a operação desejada
+4. Salve/Carregue configurações para reprodutibilidade
+
+Desenvolvido para pesquisa científica e ensino.
+    """
+    sg.popup_scrolled(about_text, title="Sobre o GRIPP", size=(80, 20))
+
+def create_default_session():
+    return {
+        'param_list': None,
+        'main_values': {
+            "-COMMAND-": "python direct_model.py",
+            "-RESULT-": "result.dat",
+            "-TARGET-": "alvo.txt",
+            "-SIGMA-": "2.0",
+            "-PPDIF-": "1.0",
+            "-TRUE_PARMS-": "",
+            "-SOLVER-": "L-BFGS-B",
+            "-SOLVER_CONFIG-": ""
+        },
+        'n_params': 3
+    }
+
+def parameter_window(index, total, data):
+    """Janela individual para configurar um parâmetro."""
+    layout = [
+        [sg.Text(f"⚙️ Parâmetro {index + 1} de {total}", font=("Helvetica", 12, "bold"))],
+        [sg.Text("Arquivo de entrada:"), sg.Input(data["file"], key="-FILE-", size=(25,1)),
+         sg.FileBrowse(file_types=(("Text Files", "*.txt"),))],
+        [sg.Text("Nome do parâmetro:"), sg.Input(data["name"], key="-NAME-", size=(15,1))],
+        [sg.Text("Valor inicial:"), sg.Input(str(data["init"]), key="-INIT-", size=(10,1))],
+        [sg.Text("Limite mínimo:"), sg.Input(str(data["min"]), key="-MIN-", size=(10,1))],
+        [sg.Text("Limite máximo:"), sg.Input(str(data["max"]), key="-MAX-", size=(10,1))],
+        [sg.HSeparator()],
+        [
+            sg.Button("⬅ Anterior", disabled=(index == 0)),
+            sg.Button("Próximo ➡", disabled=(index == total - 1)),
+            sg.Button("Concluir", visible=(index == total - 1))
+        ]
+    ]
+    return sg.Window(f"Parâmetro {index + 1}", layout, finalize=True, modal=True)
+
+def collect_parameters(n_params, initial_data=None):
+    if initial_data is None:
+        params = [
+            {"file": "input.txt", "name": f"p{i+1}", "init": 0.0, "min": 0.0, "max": 1.0}
+            for i in range(n_params)
+        ]
+    else:
+        params = initial_data
+
+    i = 0
+    while 0 <= i < n_params:
+        win = parameter_window(i, n_params, params[i])
+        event, values = win.read(close=True)
+        
+        if event == sg.WIN_CLOSED:
+            return None
+        
+        try:
+            params[i] = {
+                "file": values["-FILE-"],
+                "name": values["-NAME-"].strip(),
+                "init": float(values["-INIT-"]),
+                "min": float(values["-MIN-"]),
+                "max": float(values["-MAX-"])
+            }
+        except ValueError:
+            sg.popup_error("❌ Valores numéricos inválidos!")
+            continue
+        
+        if event == "Próximo ➡":
+            i += 1
+        elif event == "⬅ Anterior":
+            i -= 1
+        elif event == "Concluir":
+            break
+    
+    return params
+
+def parse_solver_config(config_str):
+    if not config_str.strip():
+        return {}
+    try:
+        return json.loads(config_str)
+    except json.JSONDecodeError:
+        try:
+            result = eval(config_str, {"__builtins__": {}}, {})
+            if isinstance(result, dict):
+                return result
+            else:
+                raise ValueError("Configuração deve ser um dicionário")
+        except Exception as e:
+            raise ValueError(f"Formato inválido: {str(e)}")
+
+def save_session(session_state, filename="gripp_config.json"):
+    with open(filename, 'w') as f:
+        json.dump(session_state, f, indent=2)
+    return filename
+
+def load_session(filename="gripp_config.json"):
+    with open(filename, 'r') as f:
+        return json.load(f)
+
+def main_window(params, n_params, saved_values=None):
+    if saved_values is None:
+        saved_values = {
+            "-COMMAND-": "python direct_model.py",
+            "-RESULT-": "result.dat",
+            "-TARGET-": "alvo.txt",
+            "-SIGMA-": "2.0",
+            "-PPDIF-": "1.0",
+            "-TRUE_PARMS-": ",".join(["1.0"] * n_params),
+            "-SOLVER-": "L-BFGS-B",
+            "-SOLVER_CONFIG-": ""
+        }
+    
+    layout = [
+        [sg.Text("🧮 Configuração Geral", font=("Helvetica", 12, "bold"))],
+        [sg.Text("Comando do modelo direto:"), sg.Input(saved_values["-COMMAND-"], key="-COMMAND-", size=(30,1))],
+        [sg.Text("Arquivo de resultado:"), sg.Input(saved_values["-RESULT-"], key="-RESULT-", size=(20,1))],
+        [sg.Text("Arquivo alvo (observado):"), sg.Input(saved_values["-TARGET-"], key="-TARGET-", size=(20,1))],
+        [sg.Text("Desvio do ruído (%):"), sg.Input(saved_values["-SIGMA-"], size=(10,1), key="-SIGMA-"),
+         sg.Text("Perturbação sensibilidade (%):"), sg.Input(saved_values["-PPDIF-"], size=(10,1), key="-PPDIF-")],
+        [sg.Text("Parâmetros verdadeiros (para sintéticos):"), 
+         sg.Input(saved_values["-TRUE_PARMS-"], key="-TRUE_PARMS-", size=(50,1))],
+        [sg.Text("Método de otimização:"), 
+         sg.Combo([
+             "L-BFGS-B", "Dual Annealing", "Levenberg-Marquardt",
+             "Luus-Jaakola", "CMA-ES", "Differential Evolution", "PSO (pyswarm)"
+         ], default_value=saved_values["-SOLVER-"], key="-SOLVER-", size=(25,1))],
+        [sg.Text("Configuração do solver (JSON ou dict):"), 
+         sg.Input(saved_values["-SOLVER_CONFIG-"], key="-SOLVER_CONFIG-", size=(50,1))],
+        [sg.HSeparator()],
+        [sg.Button("🎯 Gerar Dados Sintéticos"), sg.Button("📉 Calcular Custo"),
+         sg.Button("📊 Matriz de Sensibilidade"), sg.Button("🔍 Resolver Problema Inverso")],
+        [sg.HSeparator()],
+        [sg.Button("💾 Salvar Configuração"), sg.Button("📂 Carregar Configuração"),
+         sg.Button("🏠 Voltar ao Início", key="🏠 Voltar ao Início"),
+         sg.Button("ℹ️ Sobre", key="ℹ️ Sobre"),
+         sg.Button("Sair", key="Sair")],
+        [sg.Multiline(size=(85, 15), key="-OUTPUT-", font=("Consolas", 10), write_only=True, autoscroll=True)]
+    ]
+    return sg.Window("GRIPP - Problema Inverso", layout, finalize=True)
+
+
+def handle_operation(event, values, param_list, n, window):
+    try:
+        config = GRIPPConfig()
+        config.file_name = [p["file"] for p in param_list]
+        config.folder_name = ["wd"] * n
+        config.parm_name = [p["name"] for p in param_list]
+        config.line_number = [0] * n
+        config.parm_type = [1] * n
+        config.parm_vector = [0] * n
+        config.parm_min = [p["min"] for p in param_list]
+        config.parm_max = [p["max"] for p in param_list]
+        config.command = values["-COMMAND-"]
+        config.result = values["-RESULT-"]
+        config.target = values["-TARGET-"]
+        config.ppdif = float(values["-PPDIF-"])
+
+        init_vals = [p["init"] for p in param_list]
+
+        try:
+            if event == "🎯 Gerar Dados Sintéticos":
+                true_vals = [float(x) for x in values["-TRUE_PARMS-"].split(",")]
+                if len(true_vals) != n:
+                    window["-OUTPUT-"].print(f"❌ Forneça exatamente {n} parâmetros verdadeiros.")
+                    return
+                sigma = float(values["-SIGMA-"]) / 100.0
+                synth = synthetic(config, true_vals, sigma)
+                np.savetxt("alvo_sintetico.txt", synth, fmt="%.6f")
+                window["-OUTPUT-"].print("✅ Dados sintéticos salvos em 'alvo_sintetico.txt'")
+                window["-OUTPUT-"].print("📊 Dados sintéticos:")
+                for i, val in enumerate(synth[:10]):
+                    window["-OUTPUT-"].print(f"   [{i+1:2d}] {val:.6f}")
+                if len(synth) > 10:
+                    window["-OUTPUT-"].print(f"   ... (+{len(synth)-10} valores)")
+
+            elif event == "📉 Calcular Custo":
+                c = cost(init_vals, config)
+                window["-OUTPUT-"].print("📉 FUNÇÃO DE CUSTO")
+                window["-OUTPUT-"].print(f"   Valor: {c:.6e}")
+                window["-OUTPUT-"].print(f"   Parâmetros usados: {init_vals}")
+
+            elif event == "📊 Matriz de Sensibilidade":
+                S = sensitivity(config, init_vals)
+                norms = np.linalg.norm(S, axis=0)
+                window["-OUTPUT-"].print("📊 MATRIZ DE SENSIBILIDADE")
+                window["-OUTPUT-"].print(f"   Dimensões: {S.shape[0]} observações × {S.shape[1]} parâmetros")
+                window["-OUTPUT-"].print("   Normas das colunas (importância relativa):")
+                for i, name in enumerate(config.parm_name):
+                    window["-OUTPUT-"].print(f"   ‖∂f/∂{name}‖ = {norms[i]:.6e}")
+
+            elif event == "🔍 Resolver Problema Inverso":
+                solver = values["-SOLVER-"]
+                window["-OUTPUT-"].print("🔍 RESOLVENDO PROBLEMA INVERSO")
+                window["-OUTPUT-"].print(f"   Método: {solver}")
+                window["-OUTPUT-"].print(f"   Parâmetros iniciais: {init_vals}")
+
+                try:
+                    solver_config = parse_solver_config(values["-SOLVER_CONFIG-"])
+                except ValueError as e:
+                    window["-OUTPUT-"].print(f"⚠️ Configuração do solver ignorada: {str(e)}")
+                    solver_config = {}
+
+                if solver == "CMA-ES":
+                    import cma
+                    opts = cma.CMAOptions()
+                    opts['bounds'] = [config.parm_min, config.parm_max]
+                    opts['maxfevals'] = solver_config.get('maxfevals', 300)
+                    es = cma.CMAEvolutionStrategy(init_vals, 0.3, opts)
+                    while not es.stop():
+                        X = es.ask()
+                        fit = [cost(x.tolist(), config) for x in X]
+                        es.tell(X, fit)
+                    res = {'x': es.result.xbest, 'fun': es.result.fbest}
+
+                elif solver == "Differential Evolution":
+                    from scipy.optimize import differential_evolution
+                    de_config = {
+                        'maxiter': solver_config.get('maxiter', 100),
+                        'popsize': solver_config.get('popsize', 15),
+                        'seed': 42
+                    }
+                    result_obj = differential_evolution(
+                        lambda x: cost(x.tolist(), config),
+                        bounds=list(zip(config.parm_min, config.parm_max)),
+                        **de_config
+                    )
+                    res = {'x': result_obj.x, 'fun': result_obj.fun}
+
+                elif solver == "PSO (pyswarm)":
+                    try:
+                        from pyswarm import pso
+                        lb, ub = config.parm_min, config.parm_max
+                        pso_config = {
+                            'swarmsize': solver_config.get('swarmsize', 30),
+                            'maxiter': solver_config.get('maxiter', 100)
+                        }
+                        xopt, fopt = pso(lambda x: cost(x.tolist(), config), lb, ub, **pso_config)
+                        res = {'x': xopt, 'fun': fopt}
+                    except ImportError:
+                        window["-OUTPUT-"].print("❌ Pacote 'pyswarm' não instalado. Execute: pip install pyswarm")
+                        return
+
+                elif solver == "Luus-Jaakola":
+                    lj_config = {
+                        'max_iter': solver_config.get('max_iter', 500),
+                        'reduction_factor': solver_config.get('reduction_factor', 0.95),
+                        'seed': 42
+                    }
+                    res = luus_jaakola(lambda x: cost(x.tolist(), config),
+                                       bounds=list(zip(config.parm_min, config.parm_max)),
+                                       x0=init_vals, **lj_config)
+
+                elif solver == "Dual Annealing":
+                    from scipy.optimize import dual_annealing
+                    da_config = {
+                        'maxiter': solver_config.get('maxiter', 200),
+                        'seed': 42
+                    }
+                    res_obj = dual_annealing(lambda x: cost(x.tolist(), config),
+                                             bounds=list(zip(config.parm_min, config.parm_max)),
+                                             x0=init_vals, **da_config)
+                    res = {'x': res_obj.x, 'fun': res_obj.fun}
+
+                elif solver == "Levenberg-Marquardt":
+                    from scipy.optimize import least_squares
+                    from residuals import residuals
+                    lm_config = {
+                        'max_nfev': solver_config.get('max_nfev', 200)
+                    }
+                    res_obj = least_squares(residuals, init_vals, args=(config,), method='lm', **lm_config)
+                    res = {'x': res_obj.x, 'fun': np.sum(res_obj.fun**2)}
+
+                else:  # L-BFGS-B
+                    from scipy.optimize import minimize
+                    lbfgs_config = {
+                        'maxiter': solver_config.get('maxiter', 100)
+                    }
+                    res_obj = minimize(lambda x: cost(x.tolist(), config), x0=init_vals,
+                                       bounds=list(zip(config.parm_min, config.parm_max)),
+                                       method='L-BFGS-B', options=lbfgs_config)
+                    res = {'x': res_obj.x, 'fun': res_obj.fun}
+
+                window["-OUTPUT-"].print("✅ SOLUÇÃO DO PROBLEMA INVERSO")
+                for i, name in enumerate(config.parm_name):
+                    window["-OUTPUT-"].print(f"   {name}: {res['x'][i]:.6f}")
+                window["-OUTPUT-"].print(f"   Custo final: {res['fun']:.6e}")
+                initial_cost = cost(init_vals, config)
+                if initial_cost > 0:
+                    improvement = 100 * (1 - res['fun'] / initial_cost)
+                    window["-OUTPUT-"].print(f"   Melhoria: {improvement:.2f}%")
+
+        except Exception as e:
+            window["-OUTPUT-"].print(f"❌ Erro na entrada dos parâmetros: {str(e)}")
+            return
+
+    except Exception as e:
+        window["-OUTPUT-"].print(f"❌ Erro durante execução: {str(e)}")
+
+def run():
+    # --- Tela inicial: Carregar ou começar novo? ---
+    layout_start = [
+        [sg.Text("🧮 Bem-vindo ao GRIPP!", font=("Helvetica", 12, "bold"))],
+        [sg.Text("Deseja carregar uma configuração existente?")],
+        [sg.Button("📂 Carregar Configuração"), sg.Button("🆕 Novo Problema")]
+    ]
+    win_start = sg.Window("GRIPP - Início", layout_start)
+    event, _ = win_start.read()
+    win_start.close()
+
+    if event == "📂 Carregar Configuração":
+        filename = sg.popup_get_file("Selecione arquivo de configuração", file_types=(("JSON Files", "*.json"),))
+        if filename:
+            try:
+                session_state = load_session(filename)
+            except Exception as e:
+                sg.popup_error(f"Erro ao carregar: {str(e)}")
+                session_state = create_default_session()
+        else:
+            session_state = create_default_session()
+    else:
+        session_state = create_default_session()
+
+    while True:
+        # --- Etapa 1: Quantos parâmetros? (pré-preenchido) ---
+        layout0 = [[sg.Text("🔢 Quantos parâmetros deseja estimar?")],
+                   [sg.Input(str(session_state['n_params']), size=(10,1), key="-N-")],
+                   [sg.Button("Continuar Configuração")]]
+        win0 = sg.Window("Número de Parâmetros", layout0)
+        event, values = win0.read()
+        if event == sg.WIN_CLOSED:
+            win0.close()
+            return
+        session_state['n_params'] = int(values["-N-"])
+        win0.close()
+
+        # --- Etapa 2: Configurar parâmetros (com valores atuais) ---
+        session_state['param_list'] = collect_parameters(
+            session_state['n_params'], 
+            session_state['param_list']
+        )
+        if session_state['param_list'] is None:
+            return
+
+        # --- Etapa 3: Janela principal ---
+        window = main_window(session_state['param_list'], session_state['n_params'], session_state['main_values'])
+        
+        while True:
+            event, values = window.read()
+            
+            if event == sg.WIN_CLOSED or event == "Sair":
+                window.close()
+                return
+                
+            elif event == "🏠 Voltar ao Início":
+                # Apenas salva valores atuais e volta ao início do loop
+                session_state['main_values'].update({k: values[k] for k in session_state['main_values'].keys()})
+                window.close()
+                break  # Volta para redefinir número de parâmetros (mantendo todos os dados)
+                
+            elif event == "💾 Salvar Configuração":
+                try:
+                    filename = sg.popup_get_text("Nome do arquivo:", default_text="gripp_config.json")
+                    if filename:
+                        if not filename.endswith('.json'):
+                            filename += '.json'
+                        save_session(session_state, filename)
+                        window["-OUTPUT-"].print(f"✅ Configuração salva em: {filename}")
+                except Exception as e:
+                    window["-OUTPUT-"].print(f"❌ Erro ao salvar: {str(e)}")
+                    
+            elif event == "📂 Carregar Configuração":
+                try:
+                    filename = sg.popup_get_file("Carregar configuração", file_types=(("JSON Files", "*.json"),))
+                    if filename:
+                        session_state = load_session(filename)
+                        window.close()
+                        break
+                except Exception as e:
+                    window["-OUTPUT-"].print(f"❌ Erro ao carregar: {str(e)}")
+                    
+            elif event == "ℹ️ Sobre":
+                about_window()
+                    
+            else:
+                session_state['main_values'].update({k: values[k] for k in session_state['main_values'].keys()})
+                handle_operation(event, values, session_state['param_list'], session_state['n_params'], window)
+                
+if __name__ == "__main__":
+    run()
