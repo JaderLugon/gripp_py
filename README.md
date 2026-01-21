@@ -14,7 +14,7 @@ O `gripp_py` é uma **plataforma genérica para resolver problemas inversos** qu
 - Estimar parâmetros de **qualquer modelo direto** (escrito em qualquer linguagem)
 - Comparar diferentes **algoritmos de otimização avançados**
 - Gerar **dados sintéticos** com ruído controlado
-- Calcular a **matriz de sensibilidade**
+- Calcular os **coeficientes de sensibilidade**
 - Garantir **reprodutibilidade** através de arquivos de configuração JSON
 
 ## 🚀 Funcionalidades
@@ -37,4 +37,5 @@ git clone https://github.com/jaderlugon/gripp_py.git
 cd gripp_py
 
 # Instalar dependências
+
 pip install FreeSimpleGUI cma pyswarm scipy numpy
