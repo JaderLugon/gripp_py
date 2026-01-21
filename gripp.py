@@ -1,3 +1,4 @@
+# -*- coding: utf-8 -*-
 # gripp.py
 # Interface gráfica principal do gripp_py - General Inverse Problem Platform (Python)
 # Baseado no pacote R GRIPP por Jader Lugon Junior e Antônio José Silva Neto
@@ -14,6 +15,7 @@ from sensitivity import sensitivity
 from synthetic import synthetic
 from luus_jaakola import luus_jaakola
 
+_has_configured_problem = False
 sg.theme('LightBlue2')
 
 def about_window():
@@ -21,16 +23,8 @@ def about_window():
 gripp_py - General Inverse Problem Platform
 ==========================================
 
-Autores: Jader Lugon Junior,
-         Nikolas Gomes Silveira de Souza,
-         Antônio Silva Neto
-
-Data: 19/01/2026
-
 Versão: 1.0 (Python)
 Baseado no pacote R original de Jader Lugon Junior e Antônio José Silva Neto.
-Foi aperfeiçoada para ampliar a funcionalidade original oferecendo múltiplos
-métodos avançados para solução de problemas inversos.
 
 Funcionalidades:
 - Resolução de problemas inversos com múltiplos solvers
@@ -56,15 +50,37 @@ Desenvolvido para pesquisa científica e ensino.
 
 def parameter_window(index, total, data):
     """Janela individual para configurar um parâmetro."""
+    mode_options = ["Palavra-chave", "Número da linha"]
+    current_mode = data.get("mode", "Palavra-chave")
+    is_vector = data.get("is_vector", False)
+    
     layout = [
         [sg.Text(f"⚙️ Parâmetro {index + 1} de {total}", font=("Helvetica", 12, "bold"))],
         [sg.Checkbox("Estimar este parâmetro", default=data.get("estimate", True), key="-ESTIMATE-")],
+        
+        [sg.Text("Modo de atribuição:"), 
+         sg.Combo(mode_options, default_value=current_mode, key="-MODE-", enable_events=True)],
+        
+        [sg.Checkbox("É um vetor?", default=is_vector, key="-IS_VECTOR-", enable_events=True)],
+        
         [sg.Text("Arquivo de entrada:"), sg.Input(data["file"], key="-FILE-", size=(25,1)),
          sg.FileBrowse(file_types=(("Text Files", "*.txt"),))],
+        
+        # Campos para Palavra-chave
         [sg.Text("Nome do parâmetro:"), sg.Input(data["name"], key="-NAME-", size=(15,1))],
+        [sg.Text("Separador de atribuição:"), sg.Input(data.get("assign_separator", " = "), key="-ASSIGN_SEP-", size=(10,1))],
+        
+        # Campos para Número da linha
+        [sg.Text("Linha (1-based):"), sg.Input(str(data.get("line", 1)), key="-LINE-", size=(10,1))],
+        
+        # Campos para Vetor (aparecem quando "É um vetor?" está marcado)
+        [sg.Text("Separador de vetor:"), sg.Input(data.get("vector_separator", ";"), key="-VECTOR_SEP-", size=(10,1))],
+        [sg.Text("Índice do elemento (1-based):"), sg.Input(str(data.get("vector_index", 1)), key="-VECTOR_INDEX-", size=(10,1))],
+        
         [sg.Text("Valor inicial:"), sg.Input(str(data["init"]), key="-INIT-", size=(10,1))],
         [sg.Text("Limite mínimo:"), sg.Input(str(data["min"]), key="-MIN-", size=(10,1))],
         [sg.Text("Limite máximo:"), sg.Input(str(data["max"]), key="-MAX-", size=(10,1))],
+        
         [sg.HSeparator()],
         [
             sg.Button("⬅ Anterior", disabled=(index == 0)),
@@ -72,12 +88,32 @@ def parameter_window(index, total, data):
             sg.Button("Concluir", visible=(index == total - 1))
         ]
     ]
-    return sg.Window(f"Parâmetro {index + 1}", layout, finalize=True, modal=True)
+    
+    window = sg.Window(f"Parâmetro {index + 1}", layout, finalize=True, modal=True)
+    update_parameter_fields(window, current_mode, is_vector)
+    return window
+ 
+def update_parameter_fields(window, mode, is_vector):
+    """Mostra/esconde campos com base no modo e tipo de dado."""
+    # Modo de atribuição
+    window["-NAME-"].update(visible=(mode == "Palavra-chave"))
+    window["-ASSIGN_SEP-"].update(visible=(mode == "Palavra-chave"))
+    window["-LINE-"].update(visible=(mode == "Número da linha"))
+    
+    # Campos de vetor
+    window["-VECTOR_SEP-"].update(visible=is_vector)
+    window["-VECTOR_INDEX-"].update(visible=is_vector)
+
+
 
 def collect_parameters(n_params, initial_data=None):
     if initial_data is None:
         params = [
-            {"file": "input.txt", "name": f"p{i+1}", "init": 0.0, "min": 0.0, "max": 1.0, "estimate": True}
+            {
+                "file": "input.txt", "name": f"p{i+1}", "init": 0.0, "min": 0.0, "max": 1.0,
+                "estimate": True, "mode": "Palavra-chave", "line": 1, 
+                "is_vector": False, "assign_separator": " = ", "vector_separator": ";", "vector_index": 1
+            }
             for i in range(n_params)
         ]
     else:
@@ -86,32 +122,58 @@ def collect_parameters(n_params, initial_data=None):
     i = 0
     while 0 <= i < n_params:
         win = parameter_window(i, n_params, params[i])
-        event, values = win.read(close=True)
         
-        if event == sg.WIN_CLOSED:
-            return None
-        
-        try:
-            params[i] = {
-                "file": values["-FILE-"],
-                "name": values["-NAME-"].strip(),
-                "init": float(values["-INIT-"]),
-                "min": float(values["-MIN-"]),
-                "max": float(values["-MAX-"]),
-                "estimate": values["-ESTIMATE-"]
-            }
-        except ValueError:
-            sg.popup_error("❌ Valores numéricos inválidos!")
-            continue
-        
-        if event == "Próximo ➡":
-            i += 1
-        elif event == "⬅ Anterior":
-            i -= 1
-        elif event == "Concluir":
-            break
+        while True:
+            event, values = win.read()
+            
+            if event == sg.WIN_CLOSED:
+                win.close()
+                return None
+                
+            elif event in ["-MODE-", "-IS_VECTOR-"]:
+                update_parameter_fields(win, values["-MODE-"], values["-IS_VECTOR-"])
+                
+            elif event in ["Próximo ➡", "⬅ Anterior", "Concluir"]:
+                try:
+                    mode = values["-MODE-"]
+                    is_vector = values["-IS_VECTOR-"]
+                    
+                    param_data = {
+                        "file": values["-FILE-"],
+                        "init": float(values["-INIT-"]),
+                        "min": float(values["-MIN-"]),
+                        "max": float(values["-MAX-"]),
+                        "estimate": values["-ESTIMATE-"],
+                        "mode": mode,
+                        "is_vector": is_vector,
+                        "assign_separator": values["-ASSIGN_SEP-"] if mode == "Palavra-chave" else " = ",
+                        "vector_separator": values["-VECTOR_SEP-"] if is_vector else ";",
+                        "vector_index": int(values["-VECTOR_INDEX-"]) if is_vector else 1
+                    }
+                    
+                    if mode == "Palavra-chave":
+                        param_data["name"] = values["-NAME-"].strip()
+                    else:  # Número da linha
+                        param_data["name"] = f"linha_{values['-LINE-']}"
+                        param_data["line"] = int(values["-LINE-"])
+                        
+                except (ValueError, KeyError) as e:
+                    sg.popup_error("❌ Valores numéricos inválidos!")
+                    continue
+                
+                params[i] = param_data
+                win.close()
+                
+                if event == "Próximo ➡":
+                    i += 1
+                elif event == "⬅ Anterior":
+                    i -= 1
+                elif event == "Concluir":
+                    i = n_params
+                break
     
     return params
+
 
 def parse_solver_config(config_str):
     if not config_str.strip():
@@ -168,7 +230,7 @@ def main_window(params, n_params, saved_values=None):
          sg.Input(saved_values["-SOLVER_CONFIG-"], key="-SOLVER_CONFIG-", size=(50,1))],
         [sg.HSeparator()],
         [sg.Button("🎯 Gerar Dados Sintéticos"), sg.Button("📉 Calcular Custo"),
-         sg.Button("📊 Matriz de Sensibilidade"), sg.Button("🔍 Resolver Problema Inverso")],
+         sg.Button("📊 Coeficientes de Sensibilidade"), sg.Button("🔍 Resolver Problema Inverso")],
         [sg.HSeparator()],
         [sg.Button("💾 Salvar Configuração"), sg.Button("📂 Carregar Configuração"),
          sg.Button("🏠 Voltar ao Início", key="🏠 Voltar ao Início"),
@@ -177,6 +239,7 @@ def main_window(params, n_params, saved_values=None):
         [sg.Multiline(size=(85, 15), key="-OUTPUT-", font=("Consolas", 10), write_only=True, autoscroll=True)]
     ]
     return sg.Window("gripp_py - Problema Inverso", layout, finalize=True)
+
 
 def handle_operation(event, values, param_list, n, window):
     try:
@@ -188,13 +251,18 @@ def handle_operation(event, values, param_list, n, window):
             window["-OUTPUT-"].print("❌ Nenhum parâmetro selecionado para estimação!")
             return
             
+        # Cria configuração do GRIPP
         config = GRIPPConfig()
         config.file_name = [p["file"] for p in param_list]
         config.folder_name = ["wd"] * n
-        config.parm_name = [p["name"] for p in param_list]
-        config.line_number = [0] * n
-        config.parm_type = [1] * n
-        config.parm_vector = [0] * n
+
+        config.parm_name = []
+        config.line_number = []
+        config.parm_type = []      # 1 = palavra-chave, 2 = linha
+        config.is_vector = []
+        config.attrib_str = []     # separadores de atribuição
+        config.vector_sep = []     # separadores de vetor  
+        config.parm_vector = []    # índices vetoriais
         config.parm_min = [p["min"] for p in param_list]
         config.parm_max = [p["max"] for p in param_list]
         config.command = values["-COMMAND-"]
@@ -202,7 +270,49 @@ def handle_operation(event, values, param_list, n, window):
         config.target = values["-TARGET-"]
         config.ppdif = float(values["-PPDIF-"])
 
+        # Cria configuração do GRIPP
+        config = GRIPPConfig()
+        config.file_name = [p["file"] for p in param_list]
+        config.folder_name = ["wd"] * n
+        config.parm_name = []
+        config.line_number = []
+        config.parm_type = []      # 1 = palavra-chave, 2 = linha
+        config.is_vector = []
+        config.attrib_str = []     # separadores de atribuição
+        config.vector_sep = []     # separadores de vetor  
+        config.parm_vector = []    # índices vetoriais
+        config.parm_min = [p["min"] for p in param_list]
+        config.parm_max = [p["max"] for p in param_list]
+        config.command = values["-COMMAND-"]
+        config.result = values["-RESULT-"]
+        config.target = values["-TARGET-"]
+        config.ppdif = float(values["-PPDIF-"])
+
+        for p in param_list:
+            config.parm_name.append(p["name"])
+            config.line_number.append(p.get("line", 1))
+            config.parm_type.append(1 if p["mode"] == "Palavra-chave" else 2)
+            config.is_vector.append(p.get("is_vector", False))
+            config.attrib_str.append(p.get("assign_separator", " = "))
+            config.vector_sep.append(p.get("vector_separator", ";"))
+            config.parm_vector.append(p.get("vector_index", 1))
+            
+            # Define o separador/atribuição correto
+            if p["mode"] == "Vetor com separador":
+                config.attrib_str.append(p.get("separator", ";"))
+            else:
+                config.attrib_str.append(" = ")
+
+        config.parm_min = [p["min"] for p in param_list]
+        config.parm_max = [p["max"] for p in param_list]
+        config.command = values["-COMMAND-"]
+        config.result = values["-RESULT-"]
+        config.target = values["-TARGET-"]
+        config.ppdif = float(values["-PPDIF-"])
+
+        # Valores iniciais de TODOS os parâmetros
         all_init_vals = [p["init"] for p in param_list]
+        # Valores iniciais APENAS dos parâmetros a estimar
         estimate_init_vals = [p["init"] for p in estimate_params]
         estimate_min_vals = [p["min"] for p in estimate_params]
         estimate_max_vals = [p["max"] for p in estimate_params]
@@ -224,25 +334,32 @@ def handle_operation(event, values, param_list, n, window):
                     window["-OUTPUT-"].print(f"   ... (+{len(synth)-10} valores)")
 
             elif event == "📉 Calcular Custo":
+                # Usa todos os parâmetros atuais
                 c = cost(all_init_vals, config)
                 window["-OUTPUT-"].print("📉 FUNÇÃO DE CUSTO")
                 window["-OUTPUT-"].print(f"   Valor: {c:.6e}")
                 window["-OUTPUT-"].print(f"   Parâmetros usados: {all_init_vals}")
 
-            elif event == "📊 Matriz de Sensibilidade":
+            elif event == "📊 Coeficientes de Sensibilidade":
+                # Calcula sensibilidade apenas para parâmetros estimáveis
                 S = sensitivity(config, all_init_vals)
+                # Filtra colunas correspondentes aos parâmetros estimáveis
                 estimate_indices = [i for i, p in enumerate(param_list) if p.get("estimate", True)]
                 if estimate_indices:
                     S_filtered = S[:, estimate_indices]
                     norms = np.linalg.norm(S_filtered, axis=0)
-                    window["-OUTPUT-"].print("📊 MATRIZ DE SENSIBILIDADE")
+                    window["-OUTPUT-"].print("📊 COEFICIENTES DE SENSIBILIDADE")
                     window["-OUTPUT-"].print(f"   Dimensões: {S.shape[0]} observações × {len(estimate_indices)} parâmetros estimáveis")
                     window["-OUTPUT-"].print("   Normas das colunas (importância relativa):")
                     for i, idx in enumerate(estimate_indices):
                         name = param_list[idx]["name"]
                         window["-OUTPUT-"].print(f"   ‖∂f/∂{name}‖ = {norms[i]:.6e}")
+                    window["-OUTPUT-"].print("   Coeficientes Modificados de Sensibilidade:")
+                    for i, idx in enumerate(estimate_indices):
+                        name = param_list[idx]["name"]
+                        window["-OUTPUT-"].print(f"   {name}.‖∂f/∂{name}‖ = {all_init_vals[i]*norms[i]:.6e}")
                 else:
-                    window["-OUTPUT-"].print("📊 MATRIZ DE SENSIBILIDADE")
+                    window["-OUTPUT-"].print("📊 COEFICIENTES DE SENSIBILIDADE")
                     window["-OUTPUT-"].print("   Nenhum parâmetro marcado para estimação.")
 
             elif event == "🔍 Resolver Problema Inverso":
@@ -253,7 +370,9 @@ def handle_operation(event, values, param_list, n, window):
                 if fixed_params:
                     window["-OUTPUT-"].print(f"   Parâmetros fixos: {[p['name'] for p in fixed_params]}")
 
+                # Função wrapper que combina parâmetros estimáveis com fixos
                 def cost_wrapper(estimate_vals):
+                    # Reconstrói vetor completo de parâmetros
                     full_vals = []
                     estimate_idx = 0
                     for p in param_list:
@@ -261,7 +380,7 @@ def handle_operation(event, values, param_list, n, window):
                             full_vals.append(estimate_vals[estimate_idx])
                             estimate_idx += 1
                         else:
-                            full_vals.append(p["init"])
+                            full_vals.append(p["init"])  # valor fixo
                     return cost(full_vals, config)
 
                 try:
@@ -362,6 +481,7 @@ def handle_operation(event, values, param_list, n, window):
                                        method='L-BFGS-B', options=lbfgs_config)
                     estimate_res = {'x': res_obj.x, 'fun': res_obj.fun}
 
+                # Reconstrói solução completa
                 full_solution = []
                 estimate_idx = 0
                 for p in param_list:
@@ -369,7 +489,7 @@ def handle_operation(event, values, param_list, n, window):
                         full_solution.append(estimate_res['x'][estimate_idx])
                         estimate_idx += 1
                     else:
-                        full_solution.append(p["init"])
+                        full_solution.append(p["init"])  # mantém valor fixo
 
                 window["-OUTPUT-"].print("✅ SOLUÇÃO DO PROBLEMA INVERSO")
                 for i, p in enumerate(param_list):
@@ -388,6 +508,7 @@ def handle_operation(event, values, param_list, n, window):
     except Exception as e:
         window["-OUTPUT-"].print(f"❌ Erro durante execução: {str(e)}")
 
+
 def create_default_session():
     return {
         'param_list': None,
@@ -404,8 +525,13 @@ def create_default_session():
         'n_params': 3
     }
 
+# Adicione esta variável global no início do arquivo, após os imports
+_has_configured_problem = False
+
+
 def run():
     """Função principal que pode ser chamada recursivamente para 'voltar ao início'."""
+    global _has_configured_problem
     
     # --- Tela inicial: Carregar ou começar novo? ---
     layout_start = [
@@ -415,6 +541,11 @@ def run():
          sg.Button("🆕 Novo Problema"),
          sg.Button("ℹ️ Sobre o programa")]
     ]
+    
+    # Adiciona botão "Editar problema atual" se o usuário já configurou um problema
+    if _has_configured_problem:
+        layout_start.insert(2, [sg.Button("✏️ Editar problema atual")])
+    
     win_start = sg.Window("gripp_py - Início", layout_start)
     
     session_state = None
@@ -431,21 +562,28 @@ def run():
             if filename:
                 try:
                     session_state = load_session(filename)
+                    _has_configured_problem = True  # Marca que temos configuração
                     win_start.close()
-                    break  # Sai do loop e continua com o arquivo carregado
+                    break
                 except Exception as e:
                     sg.popup_error(f"Erro ao carregar: {str(e)}")
-            # Se cancelar, continua no loop
         
+        elif event == "✏️ Editar problema atual":
+            # Cria uma sessão vazia para permitir edição
+            session_state = create_default_session()
+            _has_configured_problem = True
+            win_start.close()
+            break
+                
         elif event == "ℹ️ Sobre o programa":
             about_window()
             
         elif event == "🆕 Novo Problema":
             session_state = create_default_session()
+            _has_configured_problem = True  # Marca que vamos configurar um problema
             win_start.close()
-            break  # Sai do loop e continua com nova configuração
+            break
 
-    # Se não conseguiu carregar nem criar nova sessão, sai
     if session_state is None:
         return
 
@@ -479,10 +617,9 @@ def run():
                 return
                 
             elif event == "🏠 Voltar ao Início":
-                # Fecha janela atual e chama run() novamente (recursão)
                 window.close()
                 run()  # ← VOLTA AO INÍCIO!
-                return  # Importante: sai após chamada recursiva
+                return
                 
             elif event == "💾 Salvar Configuração":
                 try:
@@ -500,8 +637,9 @@ def run():
                     filename = sg.popup_get_file("Carregar configuração", file_types=(("JSON Files", "*.json"),))
                     if filename:
                         session_state = load_session(filename)
+                        _has_configured_problem = True
                         window.close()
-                        break  # Volta para reconfigurar parâmetros com nova sessão
+                        break
                 except Exception as e:
                     window["-OUTPUT-"].print(f"❌ Erro ao carregar: {str(e)}")
                     
