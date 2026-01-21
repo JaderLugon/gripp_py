@@ -20,16 +20,30 @@ sg.theme('LightBlue2')
 
 def about_window():
     about_text = """
+GRIPP - General Inverse Problem Platform
+========================================
+
+Versão: 1.0 (Python)
+Baseado no pacote GRIPP original desenvolvido na linguagem R.
 gripp_py - General Inverse Problem Platform
 ==========================================
 
+Autores: Jader Lugon Junior,
+         Nikolas Gomes Silveira de Souza,
+         Rogério Atem de Carvalho,
+         Antônio José Silva Neto
+
+Data: 19/01/2026
+
 Versão: 1.0 (Python)
 Baseado no pacote R original de Jader Lugon Junior e Antônio José Silva Neto.
+Foi aperfeiçoada para ampliar a funcionalidade original oferecendo múltiplos
+métodos avançados para solução de problemas inversos.
 
 Funcionalidades:
 - Resolução de problemas inversos com múltiplos solvers
 - Geração de dados sintéticos com ruído controlado
-- Cálculo da matriz de sensibilidade
+- Cálculo dos coeficientes de sensibilidade
 - Suporte a modelos diretos externos (qualquer linguagem)
 - Seleção de parâmetros a estimar (checkboxes)
 
