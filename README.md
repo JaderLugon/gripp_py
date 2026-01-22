@@ -1,7 +1,7 @@
 # gripp_py - General Inverse Problem Platform (Python)
 
 [![Python](https://img.shields.io/badge/Python-3.8%2B-blue)](https://www.python.org/)
-[![License](https://img.shields.io/badge/License-MIT-green)](LICENSE)
+[![License][(https://img.shields.io/badge/license-%20%20GNU%20GPLv3%20-green?style=plastic)](LICENSE)
 
 O **gripp_py** é uma implementação em Python da plataforma GRIPP (General Inverse Problem Platform), originalmente desenvolvida na linguagem R e que está disponível no CRAN (https://cran.r-project.org/web/packages/gripp/index.html).
 Esta versão foi desenvolvida e aperfeiçoada por **Jader Lugon Junior**, **Rogério
@@ -39,3 +39,4 @@ cd gripp_py
 # Instalar dependências
 
 pip install FreeSimpleGUI cma pyswarm scipy numpy
+
