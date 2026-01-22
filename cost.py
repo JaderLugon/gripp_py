@@ -27,5 +27,5 @@ def cost(parm, config):
     target = np.loadtxt(os.path.join(target_folder, config.target))
     
     valor_custo = np.sum((result - target) ** 2)
-    print(f"    → Custo = {valor_custo:.2e}")
+    print(f"Custo = {valor_custo:.2e}")
     return valor_custo

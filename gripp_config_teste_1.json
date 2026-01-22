@@ -1,0 +1,54 @@
+{
+  "param_list": [
+    {
+      "file": "input.txt",
+      "init": 0.1,
+      "min": 0.0,
+      "max": 1.0,
+      "estimate": true,
+      "mode": "Palavra-chave",
+      "is_vector": false,
+      "assign_separator": " = ",
+      "vector_separator": ";",
+      "vector_index": 1,
+      "name": "A"
+    },
+    {
+      "file": "input.txt",
+      "init": 7.0,
+      "min": 2.0,
+      "max": 10.0,
+      "estimate": true,
+      "mode": "Palavra-chave",
+      "is_vector": false,
+      "assign_separator": " = ",
+      "vector_separator": ";",
+      "vector_index": 1,
+      "name": "B"
+    },
+    {
+      "file": "input.txt",
+      "init": 50.0,
+      "min": 20.0,
+      "max": 100.0,
+      "estimate": true,
+      "mode": "Palavra-chave",
+      "is_vector": false,
+      "assign_separator": " = ",
+      "vector_separator": ";",
+      "vector_index": 1,
+      "name": "C"
+    }
+  ],
+  "main_values": {
+    "-COMMAND-": "python direct_model_1.py",
+    "-RESULT-": "result.dat",
+    "-TARGET-": "alvo.txt",
+    "-SIGMA-": "2.0",
+    "-PPDIF-": "1.0",
+    "-TRUE_PARMS-": "0.05,5.0,60.0",
+    "-SOLVER-": "L-BFGS-B",
+    "-SOLVER_CONFIG-": ""
+  },
+  "n_params": 3
+}
