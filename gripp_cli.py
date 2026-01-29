@@ -6,10 +6,11 @@
 import argparse
 import json
 import numpy as np
+from datetime import datetime
 from config import GRIPPConfig
-from read_write import change_parm
+from read_write import change_parm, restore_originals
 from cost import cost
-from sensitivity import sensitivity
+from sensitivity import sensitivity, jacobian_y, gradient_cost, dimensionless_sensitivity, normalize_sensitivity_method
 from synthetic import synthetic
 from luus_jaakola import luus_jaakola
 
@@ -57,6 +58,28 @@ def create_config_from_args(args):
     config.result = args.result
     config.target = args.target
     config.ppdif = args.ppdif
+    config.sensitivity_method = str(getattr(args, 'sens_method', 'central')).lower()
+    # Aceita 'raw' como alias, mas o nome correto é 'jacobian'
+    _scale = str(getattr(args, 'sens_scale', 'jacobian')).lower()
+    config.sensitivity_scale = 'jacobian' if _scale == 'raw' else _scale
+
+    # Transparência (v8+): histórico de custo por avaliação em CSV
+    try:
+        config._cost_history = []
+    except Exception:
+        pass
+    try:
+        ts = datetime.now().strftime("%Y%m%d_%H%M%S")
+        config.cost_history_path = f"cost_history_{ts}.csv"
+    except Exception:
+        pass
+
+    # Reinicia contador global de avaliações
+    try:
+        import cost as _cost_mod
+        _cost_mod.call_counter = 0
+    except Exception:
+        pass
     
     return config, param_list
 
@@ -94,33 +117,90 @@ def run_cost(config, init_vals):
     print("Resultado salvo em: custo.txt")
 
 def run_sensitivity(config, init_vals):
-    """Calcula coeficientes de sensibilidade e salva resultado."""
-    print("Calculando coeficientes de sensibilidade...")
+    """Calcula Jacobiano, gradiente do custo e sensibilidade adimensional.
+
+    Arquivos gerados:
+    - jacobian_y.txt
+    - gradient_cost.txt
+    - sens_dimensionless.txt
+    - coeficientes_sensibilidade.txt  (matriz conforme config.sensitivity_scale)
+    - sensibilidade_info.txt         (resumo)
+    """
+    method = getattr(config, "sensitivity_method", "central")
+    method_norm = normalize_sensitivity_method(method)
+    jac_method = "central" if method_norm == "gripp_r_method" else method_norm
+    scale = getattr(config, "sensitivity_scale", "jacobian")
+    ppdif = float(getattr(config, "ppdif", 1.0))
+    print(f"Calculando sensibilidade: method={method} | matriz={scale} | ppdif={ppdif}%")
+
+    J, y_ref = jacobian_y(
+        config,
+        init_vals,
+        method=jac_method,
+        step_percent=ppdif,
+        return_y_ref=True,
+    )
+    g = gradient_cost(config, init_vals, jac=J, y=y_ref)
+    S_dim = dimensionless_sensitivity(config, init_vals, jac=J, y=y_ref)
     S = sensitivity(config, init_vals)
+
+    np.savetxt("jacobian_y.txt", J)
+    np.savetxt("gradient_cost.txt", g)
+    np.savetxt("sens_dimensionless.txt", S_dim)
+    np.savetxt("coeficientes_sensibilidade.txt", S)
+
     norms = np.linalg.norm(S, axis=0)
-    
-    # Salva em arquivo
-    with open("coeficientes_sensibilidade.txt", "w") as f:
-        f.write("COEFICIENTES DE SENSIBILIDADE\n")
-        f.write(f"Dimensões: {S.shape[0]} observações × {S.shape[1]} parâmetros\n")
+
+    theta0 = np.asarray(init_vals, dtype=float).reshape(-1)
+    JTJ = (S.T @ S)
+    sens_diag = np.diag(JTJ)          # diag(SᵀS) = ||S[:,i]||²
+    sens_mod = theta0 * norms          # θ_i·||S[:,i]||₂
+
+    # Arquivos extras (para publicar/diagnosticar)
+    np.savetxt("jtj_sens.txt", JTJ)
+    np.savetxt("sens_diag_jtj.txt", sens_diag)
+    np.savetxt("sens_norms.txt", norms)
+    np.savetxt("sens_mod.txt", sens_mod)
+
+
+    with open("sensibilidade_info.txt", "w", encoding="utf-8") as f:
+        f.write("SENSIBILIDADE (resumo)\n")
+        f.write(f"method={method} | scale={scale} | ppdif={ppdif}%\n")
+        f.write(f"Dimensões (y): {J.shape[0]} observações | Parâmetros: {J.shape[1]}\n")
         f.write("Normas das colunas (importância relativa):\n")
-        for i, name in enumerate(config.parm_name):
-            f.write(f"df/d{name} = {norms[i]:.6e}\n")
-        f.write("Coeficientes Modificados de Sensibilidade:\n")
-        for i, name in enumerate(config.parm_name):
-            modified = init_vals[i] * norms[i]
-            f.write(f"{name}.df/d{name} = {modified:.6e}\n")
-    
-    print("COEFICIENTES DE SENSIBILIDADE")
-    print(f"   Dimensões: {S.shape[0]} observações × {S.shape[1]} parâmetros")
+        names = list(getattr(config, "parm_name", []))
+        for i, name in enumerate(names):
+            f.write(f"  ||∂f/∂{name}|| = {norms[i]:.6e}\n")
+
+        f.write("\nCoeficientes modificados de sensibilidade:\n")
+        for i, name in enumerate(names):
+            f.write(f"  {name}·||∂f/∂{name}|| = {sens_mod[i]:.6e}\n")
+
+        f.write("\nDiagonal de SᵀS (coeficientes c_i):\n")
+        for i, name in enumerate(names):
+            f.write(f"  (SᵀS)_{{{name},{name}}} = {sens_diag[i]:.6e}\n")
+        f.write("\nArquivos gerados:\n")
+        f.write("  jacobian_y.txt\n")
+        f.write("  gradient_cost.txt\n")
+        f.write("  sens_dimensionless.txt\n")
+        f.write("  coeficientes_sensibilidade.txt\n")
+
+    print("📊 COEFICIENTES DE SENSIBILIDADE")
+    print(f"   Dimensões: {S.shape[0]} observações × {S.shape[1]} parâmetros estimáveis")
     print("   Normas das colunas (importância relativa):")
-    for i, name in enumerate(config.parm_name):
-        print(f"   df/d{name} = {norms[i]:.6e}")
+    for i, name in enumerate(getattr(config, "parm_name", [])):
+        print(f"   ‖∂f/∂{name}‖ = {norms[i]:.6e}")
     print("   Coeficientes Modificados de Sensibilidade:")
-    for i, name in enumerate(config.parm_name):
-        modified = init_vals[i] * norms[i]
-        print(f"   {name}.df/d{name} = {modified:.6e}")
-    print("Resultado salvo em: coeficientes_sensibilidade.txt")
+    for i, name in enumerate(getattr(config, "parm_name", [])):
+        print(f"   {name}.‖∂f/∂{name}‖ = {sens_mod[i]:.6e}")
+    print("")
+
+    print("Arquivos gerados:")
+    print("  - jacobian_y.txt")
+    print("  - gradient_cost.txt")
+    print("  - sens_dimensionless.txt")
+    print("  - coeficientes_sensibilidade.txt")
+    print("  - sensibilidade_info.txt")
 
 def run_inverse_problem(config, init_vals, solver="L-BFGS-B", solver_config=None):
     """Resolve problema inverso e salva resultado."""
@@ -298,6 +378,19 @@ Exemplos:
     parser.add_argument('--result', default='result.dat', help='Arquivo de resultado')
     parser.add_argument('--target', default='alvo.txt', help='Arquivo alvo')
     parser.add_argument('--ppdif', type=float, default=1.0, help='Perturbação para sensibilidade (%)')
+    parser.add_argument('--sens-method', dest='sens_method', default='central', choices=['central','forward','backward','GRIPP_R_METHOD','gripp_r_method'],
+                       help='Método de diferenças finitas para o Jacobiano (dy/dθ)')
+    parser.add_argument(
+        '--sens-scale',
+        dest='sens_scale',
+        default='jacobian',
+        choices=['jacobian', 'raw', 'range', 'dimensionless'],
+        help=(
+            "Matriz a salvar em 'coeficientes_sensibilidade.txt': "
+            "jacobian (dy/dθ), range (Δy/(max-min)), dimensionless ((θ/y)·dy/dθ). "
+            "'raw' é alias de 'jacobian'."
+        ),
+    )
     
     # Parâmetros específicos por modo
     parser.add_argument('--true-vals', nargs='+', help='Valores verdadeiros (para dados sintéticos)')
@@ -324,23 +417,27 @@ Exemplos:
         parser.error("Carregamento de configuração JSON não implementado nesta versão CLI")
     
     # Executa operação solicitada
-    if args.mode == 'synthetic':
-        if not args.true_vals:
-            parser.error("--true-vals é obrigatório para modo 'synthetic'")
-        true_vals = [float(x) for x in args.true_vals]
-        run_synthetic(config, true_vals, args.sigma)
+    try:
+        if args.mode == 'synthetic':
+            if not args.true_vals:
+                parser.error("--true-vals é obrigatório para modo 'synthetic'")
+            true_vals = [float(x) for x in args.true_vals]
+            run_synthetic(config, true_vals, args.sigma)
         
-    elif args.mode == 'cost':
-        run_cost(config, init_vals)
+        elif args.mode == 'cost':
+            run_cost(config, init_vals)
         
-    elif args.mode == 'sensitivity':
-        run_sensitivity(config, init_vals)
+        elif args.mode == 'sensitivity':
+            run_sensitivity(config, init_vals)
         
-    elif args.mode == 'inverse':
-        solver_config = {}
-        if args.solver_config:
-            solver_config = json.loads(args.solver_config)
-        run_inverse_problem(config, init_vals, args.solver, solver_config)
+        elif args.mode == 'inverse':
+            solver_config = {}
+            if args.solver_config:
+                solver_config = json.loads(args.solver_config)
+            run_inverse_problem(config, init_vals, args.solver, solver_config)
+
+    finally:
+        restore_originals(config)
 
 if __name__ == "__main__":
     main()

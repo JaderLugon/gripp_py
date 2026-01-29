@@ -1,23 +1,14 @@
 # residuals.py
-import os
-import numpy as np
 from read_write import change_parm
+from runner import run_direct_model, read_result, read_target, ensure_same_shape
 
 def residuals(parm, config):
     """Retorna o vetor de resíduos (observado - simulado)."""
-    change_parm(config, parm)
-    
-    if not config.isitPy:
-        folder = config.command_folder if config.command_folder != 'wd' else os.getcwd()
-        original_wd = os.getcwd()
-        os.chdir(folder)
-        os.system(config.command)
-        os.chdir(original_wd)
-    
-    result_folder = config.result_folder if config.result_folder != 'wd' else os.getcwd()
-    target_folder = config.target_folder if config.target_folder != 'wd' else os.getcwd()
-    
-    result = np.loadtxt(os.path.join(result_folder, config.result))
-    target = np.loadtxt(os.path.join(target_folder, config.target))
-    
+    change_parm(config, list(parm))
+    run_direct_model(config)
+
+    result = read_result(config)
+    target = read_target(config)
+    ensure_same_shape(result, target)
+
     return target - result  # observado - simulado

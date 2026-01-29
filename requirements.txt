@@ -1,0 +1,7 @@
+numpy
+scipy
+FreeSimpleGUI
+cma
+pyswarm
+matplotlib
+pillow
