@@ -1,0 +1,32 @@
+[build-system]
+requires = ["hatchling>=1.20.0"]
+build-backend = "hatchling.build"
+
+[project]
+name = "gripp-py"
+version = "0.1.0"
+
+dependencies = [
+    "numpy>=1.20.0",
+    "scipy>=1.6.0",
+    "matplotlib>=3.3.0",
+    "pillow>=8.0.0",
+    "cma>=3.0.0",
+    "pyswarm>=0.6",
+    "FreeSimpleGUI>=5.0.0",
+]
+
+[project.scripts]
+gripp = "gripp_py.cli:main"
+gripp-gui = "gripp_py.gui:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["gripp_py"]
+
+[tool.hatch.build.targets.sdist]
+include = ["gripp_py/**"]
+
+[tool.hatch.build.targets.wheel.force-include]
+"gripp_py/direct_model_1.py" = "gripp_py/direct_model_1.py"
+"gripp_py/direct_model_2.py" = "gripp_py/direct_model_2.py"
+"gripp_py/direct_model_3.py" = "gripp_py/direct_model_3.py"

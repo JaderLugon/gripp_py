@@ -7,12 +7,12 @@ import argparse
 import json
 import numpy as np
 from datetime import datetime
-from config import GRIPPConfig
-from read_write import change_parm, restore_originals
-from cost import cost
-from sensitivity import sensitivity, jacobian_y, gradient_cost, dimensionless_sensitivity, normalize_sensitivity_method
-from synthetic import synthetic
-from luus_jaakola import luus_jaakola
+from .config import GRIPPConfig
+from .read_write import change_parm, restore_originals
+from .cost import cost
+from .sensitivity import sensitivity, jacobian_y, gradient_cost, dimensionless_sensitivity, normalize_sensitivity_method
+from .synthetic import synthetic
+from .luus_jaakola import luus_jaakola
 
 def load_config(config_file):
     """Carrega configuração de arquivo JSON."""
@@ -296,56 +296,58 @@ def main():
 Exemplos:
 
 1. Gerar dados sintéticos:
-   python gripp_cli.py --mode synthetic \\
-       --n-params 3 \\
-       --files input.txt input.txt input.txt \\
-       --names A B C \\
-       --init-vals 0.5 1.0 40.0 \\
-       --true-vals 1.0 3.0 50.0 \\
-       --sigma 2.0 \\
-       --command "python direct_model.py"
+   python gripp_cli.py --mode synthetic \
+       --n-params 3 \
+       --files input.txt input.txt input.txt \
+       --names A B C \
+       --init-vals 0.5 1.0 40.0 \
+       --true-vals 1.0 3.0 50.0 \
+       --sigma 2.0 \
+       --command "python direct_model_X.py"
 
 2. Calcular custo:
-   python gripp_cli.py --mode cost \\
-       --n-params 3 \\
-       --files input.txt input.txt input.txt \\
-       --names A B C \\
-       --init-vals 0.5 1.0 40.0 \\
-       --command "python direct_model.py"
+   python -u gripp_cli.py --mode cost \
+        --n-params 3 \
+        --files input.txt input.txt input.txt \
+        --names A B C \
+        --init-vals 0.5 1.0 40.0 \
+        --min-vals 0.0 0.0 0.0 \
+        --max-vals 2.0 5.0 100.0 \
+        --command "python direct_model_X.py"
 
 3. Coeficientes de sensibilidade:
-   python gripp_cli.py --mode sensitivity \\
-       --n-params 3 \\
-       --files input.txt input.txt input.txt \\
-       --names A B C \\
-       --init-vals 0.5 1.0 40.0 \\
-       --command "python direct_model.py"
+   python gripp_cli.py --mode sensitivity \
+       --n-params 3 \
+       --files input.txt input.txt input.txt \
+       --names A B C \
+       --init-vals 0.5 1.0 40.0 \
+       --command "python direct_model_X.py"
 
 4. Resolver problema inverso:
-   python gripp_cli.py --mode inverse \\
-       --n-params 3 \\
-       --files input.txt input.txt input.txt \\
-       --names A B C \\
-       --init-vals 0.5 1.0 40.0 \\
-       --min-vals 0.0 0.0 0.0 \\
-       --max-vals 2.0 5.0 100.0 \\
-       --command "python direct_model.py" \\
-       --solver "CMA-ES" \\
+   python gripp_cli.py --mode inverse \
+       --n-params 3 \
+       --files input.txt input.txt input.txt \
+       --names A B C \
+       --init-vals 0.5 1.0 40.0 \
+       --min-vals 0.0 0.0 0.0 \
+       --max-vals 2.0 5.0 100.0 \
+       --command "python direct_model_X.py" \
+       --solver "CMA-ES" \
        --solver-config '{"maxfevals":500}'
 
 5. Parâmetro vetorial (ex: coeficientes = 0.1, 7.0, 50.0):
-   python gripp_cli.py --mode inverse \\
-       --n-params 3 \\
-       --files input_3.txt input_3.txt input_3.txt \\
-       --names coeficientes coeficientes coeficientes \\
-       --modes "Palavra-chave" "Palavra-chave" "Palavra-chave" \\
-       --is-vector true true true \\
-       --assign-separators "=" "=" "=" \\
-       --vector-separators "," "," "," \\
-       --vector-indices 1 2 3 \\
-       --init-vals 0.1 7.0 50.0 \\
-       --min-vals 0.0 0.0 0.0 \\
-       --max-vals 1.0 10.0 100.0 \\
+   python gripp_cli.py --mode inverse \
+       --n-params 3 \
+       --files input_3.txt input_3.txt input_3.txt \
+       --names coeficientes coeficientes coeficientes \
+       --modes "Palavra-chave" "Palavra-chave" "Palavra-chave" \
+       --is-vector true true true \
+       --assign-separators "=" "=" "=" \
+       --vector-separators "," "," "," \
+       --vector-indices 1 2 3 \
+       --init-vals 0.1 7.0 50.0 \
+       --min-vals 0.0 0.0 0.0 \
+       --max-vals 1.0 10.0 100.0 \
        --command "python direct_model_3.py"
 """
     )
@@ -377,7 +379,7 @@ Exemplos:
     parser.add_argument('--command', default='python direct_model.py', help='Comando do modelo direto')
     parser.add_argument('--result', default='result.dat', help='Arquivo de resultado')
     parser.add_argument('--target', default='alvo.txt', help='Arquivo alvo')
-    parser.add_argument('--ppdif', type=float, default=1.0, help='Perturbação para sensibilidade (%)')
+    parser.add_argument('--ppdif', type=float, default=1.0, help='Perturbação para sensibilidade (%%)')
     parser.add_argument('--sens-method', dest='sens_method', default='central', choices=['central','forward','backward','GRIPP_R_METHOD','gripp_r_method'],
                        help='Método de diferenças finitas para o Jacobiano (dy/dθ)')
     parser.add_argument(

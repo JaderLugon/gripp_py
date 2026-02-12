@@ -2,7 +2,7 @@
 import os
 import re
 
-from config import GRIPPConfig
+from .config import GRIPPConfig
 
 def read_files(config: 'GRIPPConfig'):
     """

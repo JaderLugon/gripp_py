@@ -5,8 +5,8 @@ from typing import Literal, Optional, Tuple
 
 import numpy as np
 
-from read_write import change_parm
-from runner import run_direct_model, read_result, read_target, ensure_same_shape
+from .read_write import change_parm
+from .runner import run_direct_model, read_result, read_target, ensure_same_shape
 
 
 SensitivityMethod = Literal["central", "forward", "backward", "gripp_r_method"]

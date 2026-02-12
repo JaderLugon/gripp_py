@@ -1,5 +1,8 @@
+/dist
+.venv
 __pycache__
 cost_history*
+run_report_*
 custo.txt
 coeficientes_sensibilidade.txt
 gradient_cost.txt
@@ -15,4 +18,6 @@ alvo_sintetico.txt
 dados_sinteticos_info.txt
 solucao_inversa.txt
 result.dat
-sens_diag_jtj.txt
+sens_diag_jtj*
+sens_range*
+pyproject.toml.example

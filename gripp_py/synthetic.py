@@ -1,8 +1,8 @@
 # synthetic.py
 import sys
 import numpy as np
-from read_write import change_parm
-from runner import run_direct_model, read_result
+from .read_write import change_parm
+from .runner import run_direct_model, read_result
 
 def _dbg(config, msg: str):
     if bool(getattr(config, 'stream_output', False)) or bool(getattr(config, 'verbose', False)):
