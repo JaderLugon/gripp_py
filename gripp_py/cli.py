@@ -6,6 +6,11 @@
 import argparse
 import json
 import numpy as np
+import shutil
+import os
+from pathlib import Path
+from importlib import resources
+
 from datetime import datetime
 from .config import GRIPPConfig
 from .read_write import change_parm, restore_originals
@@ -288,12 +293,29 @@ def run_inverse_problem(config, init_vals, solver="L-BFGS-B", solver_config=None
     
     print("Solução salva em: solucao_inversa.txt")
 
+def setup_examples():
+    """Copia a pasta de exemplos filtrando arquivos desnecessários."""
+    try:
+        pkg_path = resources.files("gripp_py").joinpath("examples")
+        dest_path = Path.cwd() / "examples"
+        
+        # Define o que deve ser ignorado na cópia
+        # ignore_patterns aceita múltiplos padrões (wildcards)
+        ignore_func = shutil.ignore_patterns("__pycache__", "__init__.py", "*.pyc")
+        
+        shutil.copytree(pkg_path, dest_path, dirs_exist_ok=True, ignore=ignore_func)
+        
+        print(f"✅ Exemplos exportados para: {dest_path}")
+    except Exception as e:
+        print(f"❌ Erro ao exportar exemplos: {e}")
+
 def main():
     parser = argparse.ArgumentParser(
         description='gripp_py - Plataforma para Problemas Inversos (CLI)',
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""
-Exemplos:
+
+Exemplos (⚠️ IMPORTANTE: execute estes comandos dentro da pasta 'examples'. Se não tiver os arquivos, use o comando --setup-examples para criar uma pasta de exemplos com os arquivos necessários):
 
 1. Gerar dados sintéticos:
    gripp --mode synthetic \\
@@ -355,10 +377,12 @@ Exemplos:
         --command "python direct_model_3.py"
 """
     )
+    parser.add_argument('--setup-examples', action='store_true', 
+                    help='Cria uma pasta com arquivos de exemplo no diretório atual')
     
     # Modo de operação
     parser.add_argument('--mode', choices=['synthetic', 'cost', 'sensitivity', 'inverse'], 
-                       required=True, help='Modo de operação')
+                   help='Modo de operação')
     
     # Arquivo de configuração (opcional)
     parser.add_argument('--config', help='Arquivo JSON com configuração completa (opcional)')
@@ -380,9 +404,9 @@ Exemplos:
     parser.add_argument('--lines', nargs='+', help='Números de linha (1-based)')
     
     # Configuração geral
-    parser.add_argument('--command', default='python direct_model.py', help='Comando do modelo direto')
+    parser.add_argument('--command', default='python direct_model_1.py', help='Comando do modelo direto')
     parser.add_argument('--result', default='result.dat', help='Arquivo de resultado')
-    parser.add_argument('--target', default='alvo.txt', help='Arquivo alvo')
+    parser.add_argument('--target', default='alvo_sintetico.txt', help='Arquivo alvo')
     parser.add_argument('--ppdif', type=float, default=1.0, help='Perturbação para sensibilidade (%%)')
     parser.add_argument('--sens-method', dest='sens_method', default='central', choices=['central','forward','backward','GRIPP_R_METHOD','gripp_r_method'],
                        help='Método de diferenças finitas para o Jacobiano (dy/dθ)')
@@ -407,6 +431,13 @@ Exemplos:
     parser.add_argument('--solver-config', help='Configuração do solver (JSON)')
     
     args = parser.parse_args()
+
+    if args.setup_examples:
+        setup_examples()
+        return # Finaliza após configurar
+    
+    if not args.mode:
+        parser.error("O argumento --mode é obrigatório, a menos que --setup-examples seja usado.")
     
     # Validação de argumentos obrigatórios
     if not args.config:

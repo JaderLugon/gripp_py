@@ -23,10 +23,10 @@ gripp-gui = "gripp_py.gui:main"
 [tool.hatch.build.targets.wheel]
 packages = ["gripp_py"]
 
+artifacts = [
+  "gripp_py/examples/*.txt",
+  "gripp_py/examples/*.json",
+]
+
 [tool.hatch.build.targets.sdist]
 include = ["gripp_py/**"]
-
-[tool.hatch.build.targets.wheel.force-include]
-"gripp_py/direct_model_1.py" = "gripp_py/direct_model_1.py"
-"gripp_py/direct_model_2.py" = "gripp_py/direct_model_2.py"
-"gripp_py/direct_model_3.py" = "gripp_py/direct_model_3.py"

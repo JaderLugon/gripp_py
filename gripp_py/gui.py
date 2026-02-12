@@ -1966,7 +1966,7 @@ def _worker_execute(event, values, param_list, n, window, cancel_event: threadin
 
             elif solver == "Levenberg-Marquardt":
                 from scipy.optimize import least_squares
-                from residuals import residuals
+                from .residuals import residuals
 
                 def residuals_wrapper(estimate_vals):
                     full_vals = []
@@ -2357,7 +2357,7 @@ def handle_operation(event, values, param_list, n, window):
 
             elif solver == "Levenberg-Marquardt":
                 from scipy.optimize import least_squares
-                from residuals import residuals
+                from .residuals import residuals
 
                 def residuals_wrapper(estimate_vals):
                     full_vals = []
