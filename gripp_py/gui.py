@@ -2541,7 +2541,7 @@ def run():
     global _has_configured_problem
 
     script_dir = os.path.dirname(os.path.abspath(__file__))
-    imagem_path = os.path.join(script_dir, "fluxo.png")
+    imagem_path = os.path.join(script_dir, "assets/fluxo.png")
     if not os.path.exists(imagem_path):
         imagem_path = None
     
