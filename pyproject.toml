@@ -24,8 +24,7 @@ gripp-gui = "gripp_py.gui:main"
 packages = ["gripp_py"]
 
 artifacts = [
-  "gripp_py/examples/*.txt",
-  "gripp_py/examples/*.json",
+  "gripp_py/examples/**",
 ]
 
 [tool.hatch.build.targets.sdist]
