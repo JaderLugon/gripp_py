@@ -6,6 +6,7 @@ build-backend = "hatchling.build"
 name = "gripp-py"
 version = "0.1.0"
 
+# Lista de dependências necessárias para rodar o pacote
 dependencies = [
     "numpy>=1.20.0",
     "scipy>=1.6.0",
@@ -16,16 +17,23 @@ dependencies = [
     "FreeSimpleGUI>=5.0.0",
 ]
 
+# Define scripts de linha de comando que serão instalados junto com o pacote
 [project.scripts]
+# Comando 'gripp' executa a função main do módulo cli
 gripp = "gripp_py.cli:main"
+# Comando 'gripp-gui' executa a função main do módulo gui
 gripp-gui = "gripp_py.gui:main"
 
 [tool.hatch.build.targets.wheel]
+# Diretório do código-fonte a ser empacotado no .whl
 packages = ["gripp_py"]
 
+# Arquivos adicionais a serem incluídos no pacote (exemplos, dados, etc)
 artifacts = [
+  # Inclui todos os arquivos e subdiretórios dentro de examples/
   "gripp_py/examples/**",
 ]
 
 [tool.hatch.build.targets.sdist]
+# Incluir o diretório gripp_py e seus subdiretórios no pacote fonte (.tar.gz)
 include = ["gripp_py/**"]
