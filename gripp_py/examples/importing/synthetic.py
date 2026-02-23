@@ -63,7 +63,8 @@ def main():
     try:
         # 2: Carregar arquivo de configuração JSON
 
-        config_file = "gripp_config_teste_1.json"
+        config_file_external = "gripp_config_teste_2.json"
+        config_file = config_file_external
 
         # Verificar se o arquivo existe
         if not os.path.exists(config_file):
@@ -76,7 +77,8 @@ def main():
         # Carregar e processar a configuração
         config = GRIPPConfig.from_json(config_file)
 
-        print(config.summary())
+        # Exibir resumo da configuração carregada
+        # print(config.summary())
 
         # 3: Obter parâmetros para a simulação a partir da configuração
 
@@ -93,7 +95,7 @@ def main():
         print("\n" + "=" * 70)
         print(" " * 15 + "GERANDO DADOS SINTÉTICOS VIA IMPORTAÇÃO")
         print("=" * 70)
-        print("\n📋 INFORMAÇÕES DA SIMULAÇÃO:")
+        print("\n---INFORMAÇÕES DA SIMULAÇÃO---")
         print(f"   • Arquivo de configuração: {config_file}")
         print(f"   • Parâmetros verdadeiros: {true_vals}")
         print(f"   • Nível de ruído: {sigma * 100:.1f}%")
@@ -104,73 +106,75 @@ def main():
 
         # 5: Executar a função synthetic para gerar dados
 
-        print("\n⏳ Gerando dados sintéticos...\n")
+        print("\nGerando dados sintéticos...\n")
 
         # A função synthetic faz:
         #   1. Muda os parâmetros do modelo para true_vals
         #   2. Executa o modelo direto (comando especificado em config.command)
         #   3. Lê o resultado do modelo (arquivo especificado em config.result)
         #   4. Adiciona ruído gaussiano com desvio padrão sigma
-        synth_data = synthetic(config, true_vals, sigma)
+        synthetic_data = synthetic(config, true_vals, sigma)
 
         # 6: Apresentar estatísticas dos dados gerados
 
-        print("\n✅ Dados sintéticos gerados com sucesso!")
+        print("\nDados sintéticos gerados com sucesso!")
         print("\nESTATÍSTICAS DOS DADOS:")
-        print(f"   • Número de observações: {len(synth_data)}")
-        print(f"   • Forma dos dados: {synth_data.shape}")
-        print(f"   • Primeiros 5 valores: {synth_data[:5]}")
-        print(f"   • Últimos 5 valores: {synth_data[-5:]}")
-        print(f"   • Média: {np.mean(synth_data):.4f}")
-        print(f"   • Desvio padrão: {np.std(synth_data):.4f}")
-        print(f"   • Mínimo: {np.min(synth_data):.4f}")
-        print(f"   • Máximo: {np.max(synth_data):.4f}")
+        print(f"   • Número de observações: {len(synthetic_data)}")
+        print(f"   • Forma dos dados: {synthetic_data.shape}")
+        print(f"   • Primeiros 5 valores: {synthetic_data[:5]}")
+        print(f"   • Últimos 5 valores: {synthetic_data[-5:]}")
+        print(f"   • Média: {np.mean(synthetic_data):.4f}")
+        print(f"   • Desvio padrão: {np.std(synthetic_data):.4f}")
+        print(f"   • Mínimo: {np.min(synthetic_data):.4f}")
+        print(f"   • Máximo: {np.max(synthetic_data):.4f}")
 
         # 7: Salvar dados sintéticos em arquivo
 
         # Caminho completo do arquivo de saída
-        output_file = importing_dir / "alvo_sintetico_importacao.txt"
+        synthetic_filename = "alvo_sintetico_importacao.txt"
+        output_file = importing_dir / synthetic_filename
 
         # Salvar dados em formato texto
-        np.savetxt(output_file, synth_data, fmt="%.6f")
-        print("\n💾 Dados salvos em:")
+        np.savetxt(output_file, synthetic_data, fmt="%.6f")
+        print("\nDADOS SALVOS EM:")
         print(f"   → {output_file}")
 
         # 8: Salvar metadados em arquivo de informações
 
         # Caminho do arquivo de metadados
-        info_file = importing_dir / "dados_sinteticos_importacao_info.txt"
+        synthetic_info_filename = "dados_sinteticos_importacao_info.txt"
+        info_file = importing_dir / synthetic_info_filename
 
         # Escrever informações detalhadas sobre a geração dos dados
         with open(info_file, "w", encoding="utf-8") as f:
-            f.write("DADOS SINTÉTICOS\n")
+            f.write("---DADOS SINTÉTICOS---\n\n")
 
-            f.write("📋 CONFIGURAÇÃO DA SIMULAÇÃO:\n")
+            f.write("---CONFIGURAÇÃO DA SIMULAÇÃO---\n")
             f.write(f"   • Arquivo de configuração: {config_file}\n")
             f.write(f"   • Parâmetros verdadeiros: {true_vals}\n")
             f.write(f"   • Desvio do ruído: {sigma * 100:.2f}%\n")
             f.write(f"   • Comando do modelo direto: {config.command}\n")
             f.write(f"   • Arquivo de resultado do modelo: {config.result}\n\n")
 
-            f.write("📊 INFORMAÇÕES SOBRE OS DADOS:\n")
+            f.write("---INFORMAÇÕES SOBRE OS DADOS---\n")
             f.write(f"   • Nomes dos parâmetros: {config.parm_name}\n")
-            f.write(f"   • Número de observações: {len(synth_data)}\n")
-            f.write(f"   • Forma dos dados: {synth_data.shape}\n\n")
+            f.write(f"   • Número de observações: {len(synthetic_data)}\n")
+            f.write(f"   • Forma dos dados: {synthetic_data.shape}\n\n")
 
-            f.write("📈 ESTATÍSTICAS:\n")
-            f.write(f"   • Primeiros valores: {synth_data[:5]}\n")
-            f.write(f"   • Últimos valores: {synth_data[-5:]}\n")
-            f.write(f"   • Média dos dados: {np.mean(synth_data):.6f}\n")
-            f.write(f"   • Desvio padrão: {np.std(synth_data):.6f}\n")
-            f.write(f"   • Mínimo: {np.min(synth_data):.6f}\n")
-            f.write(f"   • Máximo: {np.max(synth_data):.6f}\n\n")
+            f.write("---ESTATÍSTICAS---\n")
+            f.write(f"   • Primeiros valores: {synthetic_data[:5]}\n")
+            f.write(f"   • Últimos valores: {synthetic_data[-5:]}\n")
+            f.write(f"   • Média dos dados: {np.mean(synthetic_data):.6f}\n")
+            f.write(f"   • Desvio padrão: {np.std(synthetic_data):.6f}\n")
+            f.write(f"   • Mínimo: {np.min(synthetic_data):.6f}\n")
+            f.write(f"   • Máximo: {np.max(synthetic_data):.6f}\n\n")
 
-            f.write("📁 ARQUIVOS GERADOS:\n")
+            f.write("---ARQUIVOS GERADOS---\n")
             f.write(f"   • Dados: {output_file.name}\n")
             f.write(f"   • Metadados: {info_file.name}\n")
 
         print(f"   → {info_file}")
-        print("\n✅ PROCESSO CONCLUÍDO COM SUCESSO!")
+        print("\nPROCESSO CONCLUÍDO COM SUCESSO!")
 
     finally:
         # Restaurar diretório original

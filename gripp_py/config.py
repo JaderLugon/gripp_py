@@ -90,8 +90,12 @@ class GRIPPConfig:
         self.preserve_originals: bool = True
 
         # Synthetic data generation (opcional)
-        self.true_params: List[float] = []  # Parâmetros verdadeiros para geração de dados sintéticos
-        self.sigma: float = 0.0  # Nível de ruído para geração de dados sintéticos
+        self.true_params: List[float] = (
+            []
+        )  # Parâmetros verdadeiros para geração de dados sintéticos
+        self.sigma: float = (
+            0.0  # Nível de ruído para geração de dados sintéticos
+        )
 
     @classmethod
     def from_json(cls, config_file: str) -> "GRIPPConfig":
@@ -125,7 +129,7 @@ class GRIPPConfig:
         Raises:
             FileNotFoundError: Se o arquivo JSON não existir
             json.JSONDecodeError: Se o arquivo JSON for inválido
-        
+
         Exemplo:
             config = GRIPPConfig.from_json("config.json")
             print(config.summary())
@@ -152,19 +156,24 @@ class GRIPPConfig:
         config.line_number = [p.get("line", 1) for p in param_list]
 
         # Tipo de parâmetro: 1 = Palavra-chave, 2 = Linha específica
-        config.parm_type = [1] * len(param_list)
+        config.parm_type = [
+            1 if p.get("mode", "Palavra-chave") == "Palavra-chave" else 2
+            for p in param_list
+        ]
 
         # Se o parâmetro é um vetor (True) ou escalar (False)
-        config.is_vector = [False] * len(param_list)
+        config.is_vector = [p.get("is_vector", False) for p in param_list]
 
         # Separador de atribuição (ex: " = ", " = ", etc)
-        config.attrib_str = [" = "] * len(param_list)
+        config.attrib_str = [
+            p.get("assign_separator", " = ") for p in param_list
+        ]
 
         # Separador para elementos de vetores (ex: ";", ",")
-        config.vector_sep = [";"] * len(param_list)
+        config.vector_sep = [p.get("vector_separator", ";") for p in param_list]
 
         # Índice do parâmetro se for vetor (1-based)
-        config.parm_vector = [1] * len(param_list)
+        config.parm_vector = [p.get("vector_index", 1) for p in param_list]
 
         # Valor mínimo permitido para cada parâmetro
         config.parm_min = [p.get("min", 0.0) for p in param_list]
@@ -177,7 +186,9 @@ class GRIPPConfig:
         main_values = data.get("main_values", {})
 
         # Comando para executar o modelo direto (ex: "python direct_model.py")
-        config.command = main_values.get("-COMMAND-", "python direct_model_1.py")
+        config.command = main_values.get(
+            "-COMMAND-", "python direct_model_1.py"
+        )
 
         # Nome do arquivo onde o modelo salva os resultados
         config.result = main_values.get("-RESULT-", "result.dat")
@@ -188,15 +199,32 @@ class GRIPPConfig:
         # Perturbação percentual para calcular a sensibilidade
         config.ppdif = float(main_values.get("-PPDIF-", 1.0))
 
+        # Solver e configuração
+        config.solver = main_values.get("-SOLVER-", "scipy")
+
+        # Configuração do solver (JSON string que será parseado)
+        solver_config_str = main_values.get("-SOLVER_CONFIG-", "")
+        if solver_config_str:
+            try:
+                import json as _json
+
+                config.control = _json.loads(solver_config_str)
+            except:
+                config.control = {}
+
         # Parâmetros verdadeiros para geração de dados sintéticos (opcional)
         true_parms_str = main_values.get("-TRUE_PARMS-", "")
         if true_parms_str:
-            config.true_params = [float(x.strip()) for x in true_parms_str.split(",")]
+            config.true_params = [
+                float(x.strip()) for x in true_parms_str.split(",")
+            ]
 
         # Nível de ruído para geração de dados sintéticos (opcional)
         sigma_str = main_values.get("-SIGMA-", "")
         if sigma_str:
-            config.sigma = float(sigma_str) / 100.0  # Converte de % para decimal
+            config.sigma = (
+                float(sigma_str) / 100.0
+            )  # Converte de % para decimal
 
         # Modo verbose: exibe mensagens de debug durante execução
         config.verbose = True
