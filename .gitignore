@@ -21,3 +21,5 @@ result.dat
 sens_diag_jtj*
 sens_range*
 pyproject.toml.example
+gripp_py/examples/importing/dados_sinteticos_importacao_info.txt
+gripp_py/examples/importing/alvo_sintetico_importacao.txt
