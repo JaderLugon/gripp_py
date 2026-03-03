@@ -1,0 +1,9 @@
+RESULTADO DO CÁLCULO DA FUNÇÃO DE CUSTO
+
+Arquivo de configuração: gripp_config_teste_1.json
+Comando do modelo direto: python direct_model_1.py
+Arquivo de resultado: result.dat
+Arquivo alvo: alvo.txt
+
+Parâmetros usados: [0.1, 7.0, 50.0]
+Custo: 2.400812e+06
