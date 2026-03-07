@@ -23,3 +23,6 @@ sens_range*
 pyproject.toml.example
 gripp_py/examples/importing/dados_sinteticos_importacao_info.txt
 gripp_py/examples/importing/alvo_sintetico_importacao.txt
+gripp_py/examples/importing/solucao_inversa_importacao.txt
+gripp_py/examples/importing/custo_importacao.txt
+gripp_py/examples/cli/input.txt
