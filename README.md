@@ -31,6 +31,14 @@ This project is open source. Please check with the authors for specific license 
 
 ## User Guide
 
+
+### Build
+To build the `gripp_py` package from source, you can use the following command:
+
+```bash
+python -m build
+```
+
 ### Installation
 To install the `gripp_py` package, you can use pip:
 
